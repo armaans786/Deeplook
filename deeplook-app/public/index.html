@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><title>DeepLook Agent Studio</title>
+<style>body{background:#0b0e13;color:#e8ecf2;font:14px system-ui;margin:0;padding:20px}h1{color:#4c8dff}
+button{background:#4c8dff;color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer;margin:4px}
+.c{border:1px solid #4c8dff55;border-radius:8px;padding:10px;margin:8px 0}.bad{color:#ff6b6b}.ok{color:#5ee08a}
+pre{white-space:pre-wrap}</style></head><body>
+<h1>DeepLook Agent Studio</h1>
+<button onclick="run({})">Run Daily Briefing</button>
+<button onclick="run({force_fail:true})">Force non-converging run</button>
+<button onclick="run({fail_connector:'gmail'})">Simulate Gmail outage</button>
+<div id="out"></div>
+<script>
+let rid=null;
+async function run(b){document.getElementById('out').textContent='Running agents...';
+ const r=await fetch('/api/runs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+ render(await r.json());}
+function render(m){rid=m.run_id;const o=document.getElementById('out');o.innerHTML='';
+ const add=(h)=>o.insertAdjacentHTML('beforeend',h);
+ add(`<div class=c><b>Run ${m.run_id}</b> status: ${m.status} | stop: ${m.stop_reason}</div>`);
+ m.warnings.forEach(w=>add(`<div class="c bad">${w}</div>`));
+ m.drafts.forEach(d=>add(`<div class=c><b>Draft round ${d.round+1}</b> <span class=${d.passed?'ok':'bad'}>${d.passed?'PASS':'FAIL'}</span>
+  <br>scores: ${JSON.stringify(d.scores)}<br>issues: ${d.issues.map(i=>i.item+' → '+i.fix).join('; ')||'none'}
+  <ul>${d.items.map(i=>`<li>${i.text} <small>[${i.kind}, src: ${i.source}]</small></li>`).join('')}</ul></div>`));
+ add('<div class=c><b>Approval queue</b><br>'+m.actions.map(a=>`${a.type}: ${a.text} — ${a.status}`).join('<br>')+
+  '</div><button onclick="approve()">Approve all</button>');
+ add('<div class=c><b>Agent trace</b><pre>'+m.steps.map(s=>`${s.t_ms}ms ${s.agent}: ${s.summary}`).join('\n')+'</pre></div>');}
+async function approve(){const m=await (await fetch('/api/runs/'+rid)).json();
+ const r=await fetch(`/api/runs/${rid}/approve`,{method:'POST',headers:{'Content-Type':'application/json'},
+ body:JSON.stringify({action_ids:m.actions.map(a=>a.id)})});render(await r.json());}
+</script></body></html>
